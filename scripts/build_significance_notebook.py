@@ -99,9 +99,13 @@ torch.backends.cuda.matmul.allow_tf32 = False   # exact fp32 ranking, like the n
 torch.backends.cudnn.allow_tf32 = False
 
 if EXTRA_RESULT_DIRS == "auto":   # results of earlier sessions, attached as notebook-output inputs
-    EXTRA_RESULT_DIRS = sorted({str(p.parent) for p in Path("/kaggle/input").rglob("*_seed*.npz")
-                                if p.parent.name == "per_query"})
-print(f"[INFO] earlier results reused from {len(EXTRA_RESULT_DIRS)} folder(s):", *EXTRA_RESULT_DIRS, sep="\n  ")
+    # os.walk with followlinks: Kaggle mounts inputs through symlinks, which Path.rglob does not enter
+    EXTRA_RESULT_DIRS = sorted(d for d, _, fs in os.walk("/kaggle/input", followlinks=True)
+                               if any(f.endswith(".npz") and "_seed" in f for f in fs))
+    for d, subdirs, _ in os.walk("/kaggle/input", followlinks=True):   # show what is attached
+        if d.count(os.sep) <= 5:
+            print("[INPUT]", d)
+print(f"[INFO] earlier results reused from {len(EXTRA_RESULT_DIRS)} attached folder(s):", *EXTRA_RESULT_DIRS, sep="\n  ")
 
 secrets = UserSecretsClient()
 GITHUB_TOKEN = secrets.get_secret("GITHUB_TOKEN")
@@ -260,10 +264,47 @@ def evaluate_run(cond, seed, verify_all):
         del qf, gf
     np.savez_compressed(PQ_DIR / f"{cond}_seed{seed}.npz", **out)
     (PQ_DIR / f"{cond}_seed{seed}.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
+    push_result_to_cache(cond, seed)
     del model
     gc.collect(); torch.cuda.empty_cache()
     ckpt.unlink()
     return summary
+
+
+# Every evaluated run is also stored in the HF bucket, so a new session skips it even when no
+# earlier notebook output is attached. Set USE_RESULT_CACHE = False to evaluate everything again.
+USE_RESULT_CACHE = True
+RESULT_CACHE_PREFIX = f"review_eval_cache/{OUT.name}/per_query"
+
+
+def push_result_to_cache(cond, seed):
+    if not USE_RESULT_CACHE:
+        return
+    try:
+        from huggingface_hub import batch_bucket_files
+        batch_bucket_files(HF_BUCKET_ID, add=[(str(PQ_DIR / f"{cond}_seed{seed}{ext}"), f"{RESULT_CACHE_PREFIX}/{cond}_seed{seed}{ext}")
+                                              for ext in (".npz", ".json")], token=HF_TOKEN)
+    except Exception as exc:  # the cache is a convenience; the local result is kept either way
+        print(f"[WARN] could not store {cond} seed {seed} in the bucket cache: {exc!r}")
+
+
+def pull_result_cache():
+    if not USE_RESULT_CACHE:
+        return 0
+    try:
+        from huggingface_hub import list_bucket_tree
+        keys = [f.path for f in list_bucket_tree(HF_BUCKET_ID, prefix=RESULT_CACHE_PREFIX, recursive=True, token=HF_TOKEN)
+                if getattr(f, "path", "").endswith((".npz", ".json"))]
+        want = [(k, PQ_DIR / Path(k).name) for k in keys if not (PQ_DIR / Path(k).name).is_file()]
+        if want:
+            download_bucket_files(HF_BUCKET_ID, files=want, raise_on_missing_files=False, token=HF_TOKEN)
+        return sum(k.endswith(".npz") for k in keys)
+    except Exception as exc:
+        print(f"[WARN] could not read the bucket result cache: {exc!r}")
+        return 0
+
+
+print(f"[INFO] {pull_result_cache()} run(s) found in the bucket cache {HF_BUCKET_ID}/{RESULT_CACHE_PREFIX}")
 
 
 def already_done(cond, seed):
