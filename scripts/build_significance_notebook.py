@@ -56,7 +56,7 @@ SEEDS = (0, 1, 2)
 DATASETS = ("market1501", "msmt17", "dukemtmc", "occludedduke")
 SKIP_EXISTING = True
 EVAL_ONLY = False            # True = skip extraction, only run the analysis on existing results
-EXTRA_RESULT_DIRS = []       # e.g. ["/kaggle/input/reid-sig-part2/review_significance/per_query"]
+EXTRA_RESULT_DIRS = "auto"   # "auto" = every per_query folder under /kaggle/input (attach earlier outputs); or a list of paths
 EVAL_BATCH_SIZE = 256
 NUM_WORKERS = 4
 N_BOOT = 10_000
@@ -97,6 +97,11 @@ assert TARGET_ROOT is not None, "Attach dataset a7medlabib/reid-unseen-evaluatio
 assert torch.cuda.is_available(), "Enable a GPU"
 torch.backends.cuda.matmul.allow_tf32 = False   # exact fp32 ranking, like the numpy reference
 torch.backends.cudnn.allow_tf32 = False
+
+if EXTRA_RESULT_DIRS == "auto":   # results of earlier sessions, attached as notebook-output inputs
+    EXTRA_RESULT_DIRS = sorted({str(p.parent) for p in Path("/kaggle/input").rglob("*_seed*.npz")
+                                if p.parent.name == "per_query"})
+print(f"[INFO] earlier results reused from {len(EXTRA_RESULT_DIRS)} folder(s):", *EXTRA_RESULT_DIRS, sep="\n  ")
 
 secrets = UserSecretsClient()
 GITHUB_TOKEN = secrets.get_secret("GITHUB_TOKEN")
@@ -285,6 +290,8 @@ def run_status(cond, seed):
 FAILED, NOT_READY = [], []
 if not EVAL_ONLY:
     todo = [(c, s) for c in CONDITIONS for s in SEEDS]
+    plan = [f"{c} seed {s}" for c, s in todo if not (SKIP_EXISTING and already_done(c, s))]
+    print(f"[PLAN] {len(todo) - len(plan)} run(s) already evaluated, {len(plan)} to evaluate now:", *plan, sep="\n  ")
     first = True
     for i, (c, s) in enumerate(todo, 1):
         if SKIP_EXISTING and already_done(c, s):
@@ -596,8 +603,6 @@ MARGIN_SWAPS = [
      'CONDITIONS = (\n    "B2_m025", "B2_m050", "OSNet_B2_m025", "OSNet_B2_m050", "ConvNeXtS_B2_m025", "ConvNeXtS_B2_m050",\n'
      '    # baselines for the comparisons (skipped automatically if found in EXTRA_RESULT_DIRS)\n'
      '    "B2", "R0", "OSNet_B2", "OSNet_R0", "ConvNeXtS_B2", "ConvNeXtS_R0",\n)'),
-    ('EXTRA_RESULT_DIRS = []       # e.g. ["/kaggle/input/reid-sig-part2/review_significance/per_query"]',
-     'EXTRA_RESULT_DIRS = []       # e.g. ["/kaggle/input/<significance-output>/review_significance/per_query"]'),
     ('RESEARCH_BRANCH = "main"',
      'RESEARCH_BRANCH = "camera-ready-margin-study"   # the margin conditions exist only on this branch'),
     ('    "OSNet_B2": "v3_50epoch_3caf586", "ConvNeXtS_B2": "v3_50epoch_3caf586",\n}',
