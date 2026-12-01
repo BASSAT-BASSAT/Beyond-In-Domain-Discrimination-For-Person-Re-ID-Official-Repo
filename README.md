@@ -6,7 +6,7 @@ Does the training loss change how well a person re-identification model survives
 
 The same ArcFace settings do not transfer unchanged. They raise ConvNeXt-S by 2.6 mAP and lower OSNet by 1.6 mAP. OSNet with the default loss remains the best accuracy per parameter: 43.6% mAP from 1.9M deployed weights.
 
-The paper will be available here after it is published. The DOI will be added then. A short overview is at [the project page](https://bassat-bassat.github.io/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/). Trained weights will be released at [reid-research-hub](https://huggingface.co/reid-research-hub). The first public checkpoints will be the two models worth deploying: Strong Baseline + ArcFace, and OSNet + Circle-softmax + triplet. Not uploaded yet.
+The paper will be available here after it is published. The DOI will be added then. A short overview is at [the project page](https://bassat-bassat.github.io/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/). Trained checkpoints for every run (all objectives, backbones, margins, and seeds) are in the public Hugging Face bucket `reid-research-hub/reid-loss-study-live`, under [reid-research-hub](https://huggingface.co/reid-research-hub), for research use only. The two models worth deploying are Strong Baseline + ArcFace and OSNet + Circle-softmax + triplet.
 
 ## Result
 
@@ -71,7 +71,7 @@ Regenerate these with `python scripts/make_paper_figures.py`.
 
 Every model below uses the same schedule: ImageNet initialization, Adam at 3.5×10⁻⁴, 50 virtual epochs of 2,000 steps (100,000 updates), batch 128 with 8 images per identity, domain-balanced sampling. The backbone is frozen for the first 1,000 steps. Checkpoints are chosen on held-out identities from the training sources, never on the four public benchmarks.
 
-Training runs are Kaggle notebooks, one per model and seed, under [`notebooks/reid_loss_study_50epoch_production/`](notebooks/reid_loss_study_50epoch_production/README.md). Each notebook needs the Kaggle dataset `a7medlabib/reid-fine-tunning-datasets-v3` and writes checkpoints to the private bucket `reid-research-hub/reid-loss-study-live`. Attach `GITHUB_TOKEN` and `HF_TOKEN` as Kaggle secrets.
+Training runs are Kaggle notebooks, one per model and seed, under [`notebooks/reid_loss_study_50epoch_production/`](notebooks/reid_loss_study_50epoch_production/README.md). Each notebook needs the Kaggle dataset `a7medlabib/reid-fine-tunning-datasets-v3` and writes checkpoints to the bucket `reid-research-hub/reid-loss-study-live` (set by `HF_BUCKET_ID` and `BUCKET_VISIBILITY` in the notebook's top cell). Attach `GITHUB_TOKEN` and `HF_TOKEN` as Kaggle secrets.
 
 | What you are training | Notebook |
 |---|---|

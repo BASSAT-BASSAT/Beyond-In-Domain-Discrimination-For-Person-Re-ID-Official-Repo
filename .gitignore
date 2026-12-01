@@ -58,3 +58,12 @@ env/
 .DS_Store
 *.tmp
 *.log
+
+# Camera-ready review outputs kept local only
+# contact sheets show cropped dataset images; never publish them
+reports/review_response/dupcheck/sheets/
+# per-query results live in the HF bucket (review_eval_cache/)
+reports/review_response/margin_eval_cache/
+# build helpers: Overleaf copy and the stub-reference preview
+reports/review_response/overleaf_upload/
+reports/review_response/*.pdf
