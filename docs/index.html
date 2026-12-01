@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Identity-learning objectives for cross-domain person re-identification</title>
-  <meta name="description" content="A study of identity-learning losses for cross-domain person re-identification. ArcFace on the Strong Baseline reaches 44.8% mAP and 61.9% Rank-1.">
+  <meta name="description" content="A study of identity-learning losses for cross-domain person re-identification. ArcFace on the Strong Baseline reaches 44.8% mAP and 61.9% Rank-1 on four benchmarks it never saw.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,560&family=Public+Sans:wght@420;560&display=swap" rel="stylesheet">
@@ -19,6 +19,7 @@
       --card: #f7f8fa;
     }
     * { box-sizing: border-box; }
+    html { scrollbar-color: #9aa5b4 var(--paper); }
     body {
       margin: 0;
       background: var(--paper);
@@ -27,10 +28,21 @@
       font-size: 17px;
       line-height: 1.55;
     }
-    a { color: var(--blue); }
+    ::selection { background: var(--blue); color: var(--card); }
+    a { color: var(--blue); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
     a:hover { color: var(--rust); }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 2px; }
     header, main, footer { width: min(880px, calc(100% - 2.5rem)); margin-inline: auto; }
-    header { padding: 3.2rem 0 1.4rem; border-bottom: 1px solid var(--line); }
+
+    /* Hero: title column + the embedding sphere */
+    header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+      gap: 1rem 2rem;
+      align-items: center;
+      padding: 3.2rem 0 1.6rem;
+      border-bottom: 1px solid var(--line);
+    }
     h1 {
       margin: 0;
       font-family: Newsreader, Georgia, serif;
@@ -38,9 +50,11 @@
       font-size: clamp(2.1rem, 5vw, 3.3rem);
       line-height: 1.08;
       letter-spacing: -0.02em;
+      text-wrap: balance;
     }
     .lead { max-width: 40rem; color: var(--muted); margin: 1rem 0 0; }
-    nav { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.5rem; }
+    .venue { margin: 0.9rem 0 0; font-size: 0.92rem; color: var(--ink); }
+    nav { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.4rem; }
     nav a {
       text-decoration: none;
       border: 1px solid var(--line);
@@ -49,15 +63,34 @@
       padding: 0.45rem 0.75rem;
       border-radius: 999px;
       font-size: 0.92rem;
+      transition: border-color 150ms ease-out, color 150ms ease-out;
     }
     nav a:hover { border-color: var(--blue); color: var(--blue); }
+
+    .sphere { margin: 0; }
+    .sphere-stage {
+      position: relative;
+      aspect-ratio: 1;
+      width: 100%;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    .sphere-stage:active { cursor: grabbing; }
+    .sphere-stage canvas { display: block; width: 100%; height: 100%; }
+    .sphere figcaption { color: var(--muted); font-size: 0.82rem; line-height: 1.45; margin-top: 0.2rem; }
+    .sphere figcaption b { color: var(--rust); font-weight: 560; }
+    .no-webgl .sphere { display: none; }
+
     main { padding: 2rem 0 3rem; }
     h2 {
       font-family: Newsreader, Georgia, serif;
       font-weight: 560;
       font-size: 1.7rem;
-      margin: 2.4rem 0 0.6rem;
+      line-height: 1.2;
+      margin: 2.8rem 0 0.6rem;
+      text-wrap: balance;
     }
+    p { max-width: 68ch; }
     .result {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -74,69 +107,353 @@
       font-weight: 560;
       line-height: 0.95;
       color: var(--blue);
+      white-space: nowrap;
     }
+    .result strong span { display: inline; color: inherit; font-size: 0.45em; }
     .result p { margin: 0; }
     .result span { display: block; color: var(--muted); font-size: 0.92rem; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 0.8rem 0 0.4rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin: 0.8rem 0 0.4rem; font-variant-numeric: tabular-nums; }
     th, td { text-align: left; padding: 0.45rem 0.3rem; border-bottom: 1px solid var(--line); }
     th { color: var(--muted); font-weight: 560; font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; }
-    td:nth-child(n+3), th:nth-child(n+3) { text-align: right; }
+    td:nth-child(n+3), th:nth-child(n+3) { text-align: right; white-space: nowrap; }
+    table.margins th:nth-child(n+2), table.margins td:nth-child(n+2) { white-space: nowrap; }
     tr.best td { color: var(--blue); font-weight: 560; }
+    table.margins td:nth-child(n+2), table.margins th:nth-child(n+2) { text-align: right; }
+    table.margins td.top { color: var(--blue); font-weight: 560; }
+    th i { text-transform: none; font-family: Newsreader, Georgia, serif; font-size: 1.15em; letter-spacing: 0; }
+    .note { color: var(--muted); font-size: 0.9rem; margin-top: 0.3rem; }
+
+    /* Slope chart: validation rank vs unseen-benchmark rank */
+    .slope { margin: 1.2rem 0 0; max-width: 560px; }
+    .slope svg { width: 100%; height: auto; display: block; font-family: "Public Sans", "Segoe UI", sans-serif; }
+    .slope .axis { font-size: 12px; fill: var(--muted); letter-spacing: 0.04em; }
+    .slope .lbl { font-size: 14px; fill: var(--muted); }
+    .slope .rank { font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+    .slope line.rest { stroke: #a8b2bf; stroke-width: 1.5; }
+    .slope circle.rest { fill: #a8b2bf; }
+    .slope .arc line { stroke: var(--blue); stroke-width: 2.5; }
+    .slope .arc circle { fill: var(--blue); }
+    .slope .arc text { fill: var(--blue); font-weight: 560; }
+    .slope .sf2 line { stroke: var(--rust); stroke-width: 2.5; }
+    .slope .sf2 circle { fill: var(--rust); }
+    .slope .sf2 text { fill: var(--rust); font-weight: 560; }
+    .slope g:hover line { stroke-width: 3.5; }
+
     figure { margin: 1.4rem 0 0; }
-    img { width: 100%; height: auto; background: white; border: 1px solid var(--line); }
-    figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.45rem; }
+    main img { width: 100%; height: auto; background: white; border: 1px solid var(--line); }
+    figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.45rem; max-width: 68ch; }
     footer { border-top: 1px solid var(--line); padding: 1.2rem 0 2.4rem; color: var(--muted); font-size: 0.9rem; }
+    footer p { margin: 0 0 0.6rem; }
+
+    @media (max-width: 760px) {
+      header { grid-template-columns: 1fr; padding-top: 2.4rem; }
+      .sphere { max-width: 340px; width: 100%; justify-self: center; }
+    }
+    td:first-child { white-space: nowrap; }
     @media (max-width: 640px) {
       .result { grid-template-columns: 1fr; }
+      table { font-size: 0.86rem; }
+      th, td { padding-inline: 0.2rem; }
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>Identity-learning objectives for cross-domain person re-identification</h1>
-    <p class="lead">Nine public sources. Four benchmarks the model never saw. The question is whether the training loss changes who the embedding still recognizes.</p>
-    <nav>
-      <a href="https://github.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo">Repository</a>
-      <a href="https://huggingface.co/reid-research-hub">Weights, soon</a>
-    </nav>
+    <div>
+      <h1>Identity-learning objectives for cross-domain person re-identification</h1>
+      <p class="lead">Nine public sources. Four benchmarks the model never saw. The question is whether the training loss changes who the embedding still recognizes.</p>
+      <p class="venue">Accepted at ICIPS. Camera-ready results below.</p>
+      <nav>
+        <a href="https://github.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo">Repository</a>
+        <a href="https://huggingface.co/reid-research-hub">Checkpoints</a>
+      </nav>
+    </div>
+    <figure class="sphere" aria-label="Illustration of identity embeddings on a hypersphere">
+      <div class="sphere-stage" id="sphere"></div>
+      <figcaption>Illustration, not data. Identities start scattered on the hypersphere and an angular margin pulls each into a tight cluster. A <b>query</b> is matched to its nearest cluster. Drag to turn it.</figcaption>
+    </figure>
   </header>
+
   <main>
     <section class="result">
-      <strong>44.8<span style="font-size:0.45em">%</span></strong>
+      <strong>44.8<span>%</span></strong>
       <p>mAP, and 61.9% Rank-1, for ArcFace without triplet loss on the FastReID Strong Baseline. That is +4.2 mAP over Circle-softmax plus triplet on the same backbone. The classifier is thrown away at retrieval, so the gain costs nothing at inference.<span>Mean ± standard deviation over three seeds. Unweighted average of Market-1501, MSMT17, DukeMTMC-reID, and Occluded-Duke.</span></p>
     </section>
 
     <h2>The loss is not interchangeable</h2>
     <p>The same ArcFace settings raise ConvNeXt-S by 2.6 mAP and lower OSNet by 1.6. OSNet with the default loss is still the best accuracy per parameter: 43.6% mAP from 1.9 million deployed weights.</p>
-    <table>
-      <thead>
-        <tr><th>Backbone</th><th>Objective</th><th>mAP</th><th>Rank-1</th></tr>
-      </thead>
-      <tbody>
-        <tr class="best"><td>Strong Baseline</td><td>ArcFace</td><td>44.8 ± 0.3</td><td>61.9 ± 0.1</td></tr>
-        <tr><td>OSNet</td><td>Circle-softmax + triplet</td><td>43.6 ± 0.2</td><td>60.8 ± 0.4</td></tr>
-        <tr><td>OSNet</td><td>ArcFace</td><td>42.0 ± 0.1</td><td>61.0 ± 0.2</td></tr>
-        <tr><td>Strong Baseline</td><td>Circle-softmax + triplet</td><td>40.6 ± 0.8</td><td>57.9 ± 0.6</td></tr>
-        <tr><td>ConvNeXt-S</td><td>ArcFace</td><td>40.0 ± 0.3</td><td>57.3 ± 0.5</td></tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Backbone</th><th>Objective</th><th>mAP</th><th>Rank-1</th></tr>
+        </thead>
+        <tbody>
+          <tr class="best"><td>Strong Baseline</td><td>ArcFace</td><td>44.8 ± 0.3</td><td>61.9 ± 0.1</td></tr>
+          <tr><td>OSNet</td><td>Circle-softmax + triplet</td><td>43.6 ± 0.2</td><td>60.8 ± 0.4</td></tr>
+          <tr><td>OSNet</td><td>ArcFace</td><td>42.0 ± 0.1</td><td>61.0 ± 0.2</td></tr>
+          <tr><td>Strong Baseline</td><td>Circle-softmax + triplet</td><td>40.6 ± 0.8</td><td>57.9 ± 0.6</td></tr>
+          <tr><td>ConvNeXt-S</td><td>ArcFace</td><td>40.0 ± 0.3</td><td>57.3 ± 0.5</td></tr>
+          <tr><td>ConvNeXt-S</td><td>Circle-softmax + triplet</td><td>37.4 ± 1.3</td><td>54.9 ± 1.3</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Tuning the margin does not close the gap</h2>
+    <p>We retrained ArcFace with margins of 0.25 and 0.5 on every backbone, three seeds each. On OSNet the best margin, 0.5, reaches 43.0 mAP and still trails the default at 43.6. On the other two backbones the paper's 0.35 stays best.</p>
+    <div class="table-wrap">
+      <table class="margins">
+        <thead>
+          <tr><th>Backbone</th><th><i>m</i> = 0.25</th><th><i>m</i> = 0.35</th><th><i>m</i> = 0.5</th><th>Default loss</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Strong Baseline</td><td>41.6</td><td class="top">44.8</td><td>43.7</td><td>40.6</td></tr>
+          <tr><td>OSNet</td><td>38.3</td><td>42.0</td><td>43.0</td><td class="top">43.6</td></tr>
+          <tr><td>ConvNeXt-S</td><td>37.4</td><td class="top">40.0</td><td>37.4</td><td>37.4</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Average mAP over the four benchmarks, mean of three seeds. The default loss is Circle-softmax plus triplet.</p>
+
+    <h2>Source validation and the unseen benchmarks disagree</h2>
+    <p>Checkpoints are chosen on held-out identities from the training sources. Ranked by that validation score, SphereFace2 is the best head. On the four unseen benchmarks it drops to fifth and seventh, while ArcFace, fourth on validation, comes first.</p>
+    <figure class="slope">
+      <svg viewBox="0 0 460 330" role="img" aria-labelledby="slope-title slope-desc">
+        <title id="slope-title">Validation rank against unseen-benchmark rank for the eight loss configurations</title>
+        <desc id="slope-desc">SphereFace2 with triplet goes from rank 1 to 5; SphereFace2 from 2 to 7; ArcFace with triplet from 3 to 2; ArcFace from 4 to 1; Sub-center ArcFace with triplet from 5 to 3; linear softmax stays at 6; linear softmax with triplet goes from 7 to 8; Sub-center ArcFace from 8 to 4.</desc>
+        <text class="axis" x="160" y="16" text-anchor="middle">VALIDATION</text>
+        <text class="axis" x="300" y="16" text-anchor="middle">UNSEEN BENCHMARKS</text>
+        <g id="slope-rows"></g>
+      </svg>
+      <figcaption>Rank among the eight Strong Baseline configurations. Validation is the mean of Rank-1 and mAP on the source validation sets; the benchmark rank is by average mAP. "+ T" adds triplet loss.</figcaption>
+    </figure>
+
+    <h2>The differences are not noise</h2>
+    <p>A paired bootstrap over the test queries, resampling each identity's queries together, gives a 95% interval for every comparison. All the ArcFace-against-default differences stay clear of zero, even when the training seeds are resampled too. Of the triplet effects, only SphereFace2's becomes uncertain.</p>
+    <figure>
+      <img src="significance_forest.png" alt="Forest plot of paired-bootstrap differences in average mAP. ArcFace against the default: +4.25 on the Strong Baseline, -1.61 on OSNet, +2.61 on ConvNeXt-S, +3.77 with triplet on both. Adding triplet loss: -2.30 linear softmax, -0.48 ArcFace, +1.56 Sub-center ArcFace, +1.28 SphereFace2, whose seed-resampled interval crosses zero." width="960" height="520" loading="lazy">
+      <figcaption>Thick bars resample test queries; thin lines also resample seeds. An interval that does not cross the dashed line is a reliable difference.</figcaption>
+    </figure>
+
+    <h2>No overlap between sources and benchmarks</h2>
+    <p>We compared all 962,188 source images with all 152,859 benchmark images using file hashes, perceptual hashes, and nearest neighbours in the learned embedding. We found no duplicates and no identity shared across them. The closest source image to any benchmark image scores 0.59, below the typical similarity of two photos of the same person.</p>
 
     <h2>What the curves show</h2>
     <figure>
-      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/cmc_sbs.png" alt="CMC curves comparing ArcFace and Circle-softmax plus triplet on the Strong Baseline">
+      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/cmc_sbs.png" alt="CMC curves comparing ArcFace and Circle-softmax plus triplet on the Strong Baseline" loading="lazy">
       <figcaption>Strong Baseline. ArcFace against the FastReID default, ranks 1–20. The band is the standard deviation over three seeds.</figcaption>
     </figure>
     <figure>
-      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/triplet_effect.png" alt="Bar chart of the change in accuracy when triplet loss is added">
+      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/triplet_effect.png" alt="Bar chart of the change in accuracy when triplet loss is added" loading="lazy">
       <figcaption>Triplet loss helps Sub-center ArcFace and SphereFace2. It hurts ArcFace and linear softmax.</figcaption>
     </figure>
     <figure>
-      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/accuracy_cost.png" alt="Scatter plot of accuracy against deployed model size">
+      <img src="https://raw.githubusercontent.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo/main/figures/accuracy_cost.png" alt="Scatter plot of accuracy against deployed model size" loading="lazy">
       <figcaption>Circles are Circle-softmax plus triplet. Squares are ArcFace. Marker area is the number of deployed parameters.</figcaption>
     </figure>
   </main>
+
   <footer>
-    The paper will be posted here after publication, and the DOI will be added then. Training used 782,064 images and 10,036 identities. Checkpoints were chosen on held-out identities from those sources, never on the four public benchmarks. The first public weights will be Strong Baseline with ArcFace, and OSNet with Circle-softmax plus triplet, at <a href="https://huggingface.co/reid-research-hub">reid-research-hub</a>.
+    <p>The paper will be posted here after publication, and the DOI will be added then.</p>
+    <p>Training used 782,064 images and 10,036 identities from nine sources. Checkpoints were chosen on held-out identities from those sources, never on the four public benchmarks. Code is in the <a href="https://github.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo">repository</a> and trained checkpoints are at <a href="https://huggingface.co/reid-research-hub">reid-research-hub</a>, for research use only.</p>
   </footer>
+
+  <script>
+    // Slope chart rows: [label, validation rank, benchmark rank, class]
+    (function () {
+      var rows = [
+        ["SphereFace2 + T", 1, 5, "sf2"], ["SphereFace2", 2, 7, "sf2"],
+        ["ArcFace + T", 3, 2, "arc"], ["ArcFace", 4, 1, "arc"],
+        ["Sub-center + T", 5, 3, ""], ["Linear softmax", 6, 6, ""],
+        ["Linear + T", 7, 8, ""], ["Sub-center", 8, 4, ""]
+      ];
+      var NS = "http://www.w3.org/2000/svg", g = document.getElementById("slope-rows");
+      var y = function (r) { return 22 + r * 36; };
+      function el(tag, attrs, text) {
+        var e = document.createElementNS(NS, tag);
+        for (var k in attrs) e.setAttribute(k, attrs[k]);
+        if (text) e.textContent = text;
+        return e;
+      }
+      // draw muted rows first so the highlighted ones sit on top
+      rows.slice().sort(function (a, b) { return (a[3] ? 1 : 0) - (b[3] ? 1 : 0); }).forEach(function (r) {
+        var grp = el("g", { "class": r[3] || "rest-row" }), rest = r[3] ? "" : "rest";
+        grp.appendChild(el("title", {}, r[0] + ": validation rank " + r[1] + ", benchmark rank " + r[2]));
+        grp.appendChild(el("line", { x1: 160, y1: y(r[1]), x2: 300, y2: y(r[2]), "class": rest }));
+        grp.appendChild(el("circle", { cx: 160, cy: y(r[1]), r: 4.5, "class": rest }));
+        grp.appendChild(el("circle", { cx: 300, cy: y(r[2]), r: 4.5, "class": rest }));
+        grp.appendChild(el("text", { x: 146, y: y(r[1]) + 5, "text-anchor": "end", "class": "lbl" }, r[0]));
+        grp.appendChild(el("text", { x: 314, y: y(r[2]) + 5, "class": "lbl" }, r[0]));
+        g.appendChild(grp);
+      });
+    })();
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // Hero: identity embeddings on a hypersphere. Points begin scattered and condense
+    // into identity clusters (the angular margin at work); a query then links to its match.
+    (function () {
+      var stage = document.getElementById("sphere");
+      var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      var renderer;
+      try {
+        if (!window.THREE) throw new Error("three.js unavailable");
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      } catch (e) {
+        document.documentElement.classList.add("no-webgl");
+        return;
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      stage.appendChild(renderer.domElement);
+
+      var scene = new THREE.Scene();
+      // fade the far hemisphere into the page colour so the sphere reads as 3D
+      scene.fog = new THREE.Fog(getComputedStyle(document.documentElement).getPropertyValue("--paper").trim(), 4.2, 6.4);
+      var camera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
+      camera.position.set(0, 0, 4.6);
+      var world = new THREE.Group();
+      world.rotation.set(0.35, -0.5, 0);
+      scene.add(world);
+
+      var css = getComputedStyle(document.documentElement);
+      var BLUE = new THREE.Color(css.getPropertyValue("--blue").trim());
+      var RUST = new THREE.Color(css.getPropertyValue("--rust").trim());
+      var LINE = new THREE.Color(css.getPropertyValue("--line").trim());
+
+      // Guide rings: equator + meridians, faint
+      var ringMat = new THREE.LineBasicMaterial({ color: LINE, transparent: true, opacity: 0.9 });
+      function ring(rx, ry) {
+        var pts = [];
+        for (var i = 0; i <= 96; i++) {
+          var a = i / 96 * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+        }
+        var line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat);
+        line.rotation.set(rx, ry, 0);
+        world.add(line);
+      }
+      ring(0, 0); ring(Math.PI / 2, 0); ring(Math.PI / 2, Math.PI / 3); ring(Math.PI / 2, -Math.PI / 3);
+
+      // Round point sprite
+      var tex = (function () {
+        var c = document.createElement("canvas"); c.width = c.height = 64;
+        var x = c.getContext("2d");
+        x.beginPath(); x.arc(32, 32, 28, 0, Math.PI * 2); x.fillStyle = "#fff"; x.fill();
+        return new THREE.CanvasTexture(c);
+      })();
+
+      // Deterministic RNG so the picture is the same on every visit
+      var seed = 7;
+      function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+      function randUnit() {
+        var u = rnd() * 2 - 1, t = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+        return new THREE.Vector3(s * Math.cos(t), u, s * Math.sin(t));
+      }
+
+      var IDS = 16, PER = 26, N = IDS * PER;
+      var centers = [];
+      while (centers.length < IDS) {           // well-separated identity centres
+        var c = randUnit(), ok = true;
+        for (var k = 0; k < centers.length; k++) if (c.angleTo(centers[k]) < 0.55) { ok = false; break; }
+        if (ok) centers.push(c);
+      }
+      var start = new Float32Array(N * 3), end = new Float32Array(N * 3), pos = new Float32Array(N * 3);
+      var col = new Float32Array(N * 3);
+      for (var i = 0; i < IDS; i++) {
+        var cen = centers[i];
+        var shade = BLUE.clone().lerp(new THREE.Color("#14181f"), (i % 4) * 0.12);
+        for (var j = 0; j < PER; j++) {
+          var n = i * PER + j;
+          var s0 = randUnit();
+          // tight cluster: small random offset around the centre, renormalised to the sphere
+          var off = randUnit().multiplyScalar(0.11 * Math.sqrt(rnd()));
+          var e = cen.clone().add(off).normalize();
+          start.set([s0.x, s0.y, s0.z], n * 3);
+          end.set([e.x, e.y, e.z], n * 3);
+          col.set([shade.r, shade.g, shade.b], n * 3);
+        }
+      }
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      var pts = new THREE.Points(geo, new THREE.PointsMaterial({
+        size: 0.075, map: tex, alphaTest: 0.5, vertexColors: true, sizeAttenuation: true
+      }));
+      world.add(pts);
+
+      // Query point (rust) near identity 0, with a great-circle arc to that cluster
+      var target = centers[0];
+      var q = target.clone().add(new THREE.Vector3(0.38, 0.3, -0.16)).normalize();
+      var qGeo = new THREE.BufferGeometry();
+      qGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([q.x, q.y, q.z]), 3));
+      var qPt = new THREE.Points(qGeo, new THREE.PointsMaterial({ size: 0.17, map: tex, alphaTest: 0.5, color: RUST, fog: false }));
+      world.add(qPt);
+      var arcPts = [];
+      for (var a = 0; a <= 32; a++) arcPts.push(q.clone().lerp(target, a / 32).normalize().multiplyScalar(1.004));
+      var arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+      var arc = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: RUST, fog: false }));
+      world.add(arc);
+
+      function setProgress(t) {               // t in [0,1]: scattered -> clustered
+        var v = new THREE.Vector3(), a2 = new THREE.Vector3();
+        for (var n = 0; n < N; n++) {
+          v.fromArray(start, n * 3); a2.fromArray(end, n * 3);
+          v.lerp(a2, t).normalize();          // stay on the sphere while moving
+          pos[n * 3] = v.x; pos[n * 3 + 1] = v.y; pos[n * 3 + 2] = v.z;
+        }
+        geo.attributes.position.needsUpdate = true;
+        var show = Math.max(0, (t - 0.85) / 0.15);
+        qPt.visible = arc.visible = show > 0;
+        arcGeo.setDrawRange(0, Math.max(2, Math.round(33 * show)));
+      }
+
+      function resize() {
+        var w = stage.clientWidth, h = stage.clientHeight;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h; camera.updateProjectionMatrix();
+      }
+      resize();
+      window.addEventListener("resize", resize);
+
+      // Drag to rotate, with a little inertia
+      var drag = null, vx = 0, vy = 0;
+      stage.addEventListener("pointerdown", function (e) { drag = { x: e.clientX, y: e.clientY }; stage.setPointerCapture(e.pointerId); });
+      stage.addEventListener("pointermove", function (e) {
+        if (!drag) return;
+        vy = (e.clientX - drag.x) * 0.006; vx = (e.clientY - drag.y) * 0.006;
+        world.rotation.y += vy; world.rotation.x = Math.max(-1.2, Math.min(1.2, world.rotation.x + vx));
+        drag = { x: e.clientX, y: e.clientY };
+        if (reduce) renderer.render(scene, camera);
+      });
+      stage.addEventListener("pointerup", function () { drag = null; });
+      stage.addEventListener("pointercancel", function () { drag = null; });
+
+      if (reduce) {                            // no motion: show the final state only
+        setProgress(1);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      var visible = true;
+      new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }).observe(stage);
+      var t0 = null, DUR = 2600;
+      function ease(x) { return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x); }   // exponential ease-out
+      function frame(now) {
+        requestAnimationFrame(frame);
+        if (!visible) return;
+        if (t0 === null) t0 = now + 500;
+        var p = Math.min(1, Math.max(0, (now - t0) / DUR));
+        setProgress(ease(p));
+        if (!drag) {
+          world.rotation.y += 0.0018 + vy * 0.92; vy *= 0.92;
+          world.rotation.x = Math.max(-1.2, Math.min(1.2, world.rotation.x + vx * 0.92)); vx *= 0.92;
+        }
+        renderer.render(scene, camera);
+      }
+      setProgress(0);
+      requestAnimationFrame(frame);
+    })();
+  </script>
 </body>
 </html>
