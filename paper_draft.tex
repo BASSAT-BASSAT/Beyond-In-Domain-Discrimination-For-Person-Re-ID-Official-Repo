@@ -10,6 +10,17 @@
 \usetikzlibrary{positioning,arrows.meta,calc}
 
 \newcommand{\mstd}[2]{#1{\scriptsize$\pm$#2}}
+\usepackage{xcolor}
+% let floats share pages with text instead of creating half-empty float pages
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+% Camera-ready revision markers. Text changed for the reviews is wrapped in \rev{...};
+% to show it in red again, use: \newcommand{\rev}[1]{{\color{red}#1}}
+\newcommand{\rev}[1]{#1}
 
 \begin{document}
 
@@ -37,7 +48,7 @@ Mahmoud Gamal\inst{1}}
 \maketitle
 
 \begin{abstract}
-We study how identity-learning objectives affect cross-domain person re-identification under heterogeneous multi-source training. Using the FastReID Strong Baseline with ResNet-50-IBN, we compare four identity heads with and without triplet loss across three seeds and four unseen public benchmarks. ArcFace without triplet achieves the highest average (44.8\% mAP, 61.9\% Rank-1), exceeding its triplet variant and the FastReID default (40.6\%, 57.9\%); its largest mAP gain over the default is on MSMT17 (+8.0 points). Triplet loss improves Sub-center ArcFace and SphereFace2, but reduces results for linear softmax and ArcFace. Across architectures, ArcFace raises average mAP by 2.6 points on ConvNeXt-S and lowers it by 1.6 on OSNet. The Strong Baseline with ArcFace is the best-scoring configuration, while OSNet with the default remains a compact, competitive option. Because the identity classifier is discarded at retrieval, changing objectives adds no inference cost within a backbone. Code is available in the \href{https://github.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo}{project repository}.
+We study how identity-learning objectives affect cross-domain person re-identification under heterogeneous multi-source training. Using the FastReID Strong Baseline with ResNet-50-IBN, we compare four identity heads with and without triplet loss across three seeds and four unseen public benchmarks. ArcFace without triplet achieves the highest average (44.8\% mAP, 61.9\% Rank-1), exceeding its triplet variant and the FastReID default (40.6\%, 57.9\%); its largest mAP gain over the default is on MSMT17 (+8.0 points). Triplet loss improves Sub-center ArcFace and SphereFace2, but reduces results for linear softmax and ArcFace. Across architectures, ArcFace raises average mAP by 2.6 points on ConvNeXt-S and lowers it by 1.6 on OSNet. The Strong Baseline with ArcFace is the best-scoring configuration, while OSNet with the default remains a compact, competitive option. Because the identity classifier is discarded at retrieval, changing objectives adds no inference cost within a backbone. Code and trained checkpoints are available via the \href{https://github.com/BASSAT-BASSAT/Beyond-In-Domain-Discrimination-For-Person-Re-ID-Official-Repo}{project repository}.
 \end{abstract}
 
 \keywords{Person re-identification \and Identity-learning objectives \and Domain generalization \and Multi-source training \and Angular-margin losses}
@@ -48,16 +59,16 @@ We study how identity-learning objectives affect cross-domain person re-identifi
 \section{Introduction}
 \label{sec:intro}
 
-Person re-identification (Re-ID) aims to retrieve images of the same individual across non-overlapping camera views. Despite advances in deep representation learning, the task remains challenging due to variations in viewpoint, illumination, occlusion, resolution, and clothing. Convolutional architectures have established effective and reproducible Re-ID baselines through learned identity representations and metric-learning objectives \cite{luo2019bag,sun2018beyond,song2020strong}. Compact designs such as OSNet further demonstrate their relevance to resource-constrained applications \cite{zhou2022learning}. Although Transformer-based and vision-language approaches have advanced benchmark performance \cite{he2021transreid,li2023clip,chen2023beyond}, CNN-based pipelines remain attractive when computational resources and model complexity are practical constraints.
+Person re-identification (Re-ID) aims to retrieve images of the same individual across non-overlapping camera views. Despite advances in deep representation learning, the task remains challenging due to variations in viewpoint, illumination, occlusion, resolution, and clothing. Convolutional architectures have established effective and reproducible Re-ID baselines through learned identity representations and metric-learning objectives \cite{luo2019bag,sun2018beyond,song2020strong}. Compact designs such as OSNet further demonstrate their relevance to resource-constrained applications \cite{zhou2022learning}. Although Transformer-based and vision-language approaches have advanced benchmark performance \cite{he2021transreid,li2023clip,chen2023beyond}, CNN-based pipelines remain attractive when computational resources and model complexity are practical constraints. A practitioner deploying Re-ID must choose a loss and a backbone without access to the target cameras and under a fixed compute budget. We treat this choice as an empirical problem-solving task and ask which evidence can guide it.
 
 An important challenge in deploying Re-ID systems is generalization to camera environments not represented during training. Differences in acquisition conditions and appearance distributions can cause substantial domain shifts, making strong in-domain performance an unreliable indicator of performance on unseen camera networks \cite{zhou2021mix,lee2025domain}. Multi-source training can improve exposure to diverse conditions, but combining heterogeneous datasets also introduces differences in annotation quality, sampling distributions, and within-identity appearance variation, particularly in datasets containing clothing changes, occlusion, and video-derived observations \cite{shu2022last,xu2023deepchange}.
 
-Beyond the training data and feature extractor, the identity-learning objective determines how the embedding space is structured. Classification objectives encourage identity discrimination, while metric-learning objectives such as triplet loss constrain relative distances between samples \cite{hermans2017triplet}. Alternative classification heads introduce different assumptions about class separation and intra-class variation, including angular margins, multiple class centers, and independent binary classification \cite{deng2019arcface,deng2020subcenter,wen2022sphereface2}. However, the relative behavior of these objectives under heterogeneous multi-source training and evaluation across unseen domains remains insufficiently characterized. This motivates a controlled investigation in which objective selection is examined independently of the feature-extraction architecture.
+Beyond the training data and feature extractor, the identity-learning objective determines how the embedding space is structured. Classification objectives encourage identity discrimination, while metric-learning objectives such as triplet loss constrain relative distances between samples \cite{schroff2015facenet,hermans2017triplet}. Alternative classification heads introduce different assumptions about class separation and intra-class variation, including angular margins, multiple class centers, and independent binary classification \cite{deng2019arcface,deng2020subcenter,wen2022sphereface2}. However, the relative behavior of these objectives under heterogeneous multi-source training and evaluation across unseen domains remains insufficiently characterized. This motivates a controlled investigation in which objective selection is examined independently of the feature-extraction architecture.
 
-Accordingly, we first compare eight objective configurations using the FastReID Strong Baseline (SBS): four identity-learning heads, each evaluated with and without triplet loss, under a common training protocol and across three random seeds. The FastReID Circle-softmax-plus-triplet default is excluded from this loss sweep and serves instead as a reference. The best candidate of the sweep, ArcFace without triplet, is then compared with that default across the SBS, OSNet, and ConvNeXt-S. All models are evaluated on four public Re-ID benchmarks that are never used for training or checkpoint selection. Since the identity-classification head is discarded during retrieval inference, changing the training objective adds no classification-head computations at inference.
+Accordingly, we first compare eight objective configurations using the FastReID Strong Baseline (SBS): four identity-learning heads, each evaluated with and without triplet loss, under a common training protocol and across three random seeds. The FastReID Circle-softmax-plus-triplet default is excluded from this loss sweep and serves instead as a reference. The configuration with the highest unseen-domain average in the sweep, ArcFace without triplet, is then compared with that default across the SBS, OSNet, and ConvNeXt-S. We also report each configuration's source-validation score: SphereFace2 leads on validation, but this lead does not carry over to the unseen benchmarks. All models are evaluated on four public Re-ID benchmarks that are never used for training or checkpoint selection.
 
 \paragraph{Contributions.}
-This work provides a three-seed comparison of eight identity-learning configurations on a shared FastReID Strong Baseline, followed by a cross-backbone comparison of the sweep's best-performing objective with the FastReID default. It also contributes a harmonized nine-source training protocol with domain-balanced sampling and identity-held-out checkpoint selection. Together, these experiments show that both objective and architecture influence unseen-domain retrieval, while objective changes add no classifier inference cost.
+This work provides a three-seed comparison of eight identity-learning configurations on a shared FastReID Strong Baseline, followed by a cross-backbone comparison of the sweep's best-performing objective with the FastReID default. It also contributes a harmonized nine-source training protocol with domain-balanced sampling and identity-held-out checkpoint selection, together with an image- and identity-level overlap audit between sources and targets. We further show that source-domain validation scores do not predict unseen-domain rankings. Together, these experiments show that both objective and architecture influence unseen-domain retrieval, while objective changes add no classifier inference cost.
 
 
 %==============================================================================
@@ -69,7 +80,7 @@ This work provides a three-seed comparison of eight identity-learning configurat
 Domain generalization in person Re-ID seeks representations that transfer to unseen camera networks without target-domain data. Prior work explores feature-statistics mixing, as in MixStyle~\cite{zhou2021mix}, alongside other approaches reviewed by Lee et al.~\cite{lee2025domain}. Our study complements this work by isolating the identity-learning objective under a shared multi-source protocol.
 
 \paragraph{Identity-learning objectives.}
-Person Re-ID commonly employs identity classification and metric-learning objectives, either independently or jointly. Triplet loss encourages relative distance separation between samples of the same and different identities \cite{hermans2017triplet}. Angular-margin approaches, including SphereFace and ArcFace, introduce geometric constraints to improve inter-class discrimination \cite{liu2017sphereface,deng2019arcface}. Sub-center ArcFace extends this formulation by representing each identity with multiple centers, providing greater flexibility for intra-class variation and noisy labels \cite{deng2020subcenter}. SphereFace2 adopts an independent binary-classification formulation motivated by open-set recognition \cite{wen2022sphereface2}, whereas Circle-based objectives adapt the weighting of similarity relationships during optimization \cite{sun2020circle,song2020strong}. Recent work has also examined alternative loss combinations for cross-domain Re-ID. AATransID, for instance, evaluates combinations of ArcFace, Circle, CosFace, and additive-margin softmax with triplet supervision, reporting its strongest results with ArcFace and triplet loss \cite{yildiz2026aatransid}. Unlike this Transformer-based approach, our study compares a broader set of objective configurations within a common CNN-based training framework and evaluates their behavior across multiple held-out domains.
+Person Re-ID commonly employs identity classification and metric-learning objectives, either independently or jointly. Triplet loss encourages relative distance separation between samples of the same and different identities \cite{schroff2015facenet,hermans2017triplet}. Angular-margin approaches, including SphereFace and ArcFace, introduce geometric constraints to improve inter-class discrimination \cite{liu2017sphereface,deng2019arcface}. Sub-center ArcFace extends this formulation by representing each identity with multiple centers, providing greater flexibility for intra-class variation and noisy labels \cite{deng2020subcenter}. SphereFace2 adopts an independent binary-classification formulation motivated by open-set recognition \cite{wen2022sphereface2}, whereas Circle-based objectives adapt the weighting of similarity relationships during optimization \cite{sun2020circle,song2020strong}. Recent work has also examined alternative loss combinations for cross-domain Re-ID. AATransID, for instance, evaluates combinations of ArcFace, Circle, CosFace, and additive-margin softmax with triplet supervision, reporting its strongest results with ArcFace and triplet loss \cite{yildiz2026aatransid}. Unlike this Transformer-based approach, our study compares a broader set of objective configurations within a common CNN-based training framework and evaluates their behavior across multiple held-out domains.
 
 \paragraph{Convolutional architectures for person Re-ID.}
 Convolutional architectures remain an established foundation for practical person Re-ID. Strong baselines combine classification supervision, metric learning, and batch-normalization necks to produce discriminative retrieval embeddings \cite{luo2019bag,sun2018beyond,song2020strong}. FastReID provides a unified framework for implementing and evaluating these components \cite{he2023fastreid}, while OSNet introduces omni-scale feature learning to capture discriminative information at different spatial scales with an efficient architecture \cite{zhou2022learning}. Transformer-based alternatives, including TransReID and CLIP-ReID, have further expanded the architectural landscape through attention-based and vision-language representations \cite{he2021transreid,li2023clip}. Rather than introducing a new feature extractor, our work uses the FastReID Strong Baseline for the primary objective comparison and subsequently evaluates the selected formulation on OSNet and ConvNeXt-S to examine its transfer across different CNN architectures.
@@ -100,66 +111,55 @@ We use nine heterogeneous source datasets for training and internal validation, 
 \subsection{Multi-Source Training Data}
 \label{sec:train-sources}
 
-Training data comprise nine Re-ID datasets selected to represent diverse acquisition conditions, including occlusion, clothing changes, and multi-camera video observations. Their respective image counts are summarized in Table~\ref{tab:train}. Together, the curated sources contain 782,064 images and 10,036 identities. The four public evaluation benchmarks are excluded from training, validation, and checkpoint selection; the loss-sweep winner is identified from their reported averages, as noted in Section~\ref{sec:limitations}.
+Training data comprise nine Re-ID datasets selected to represent diverse acquisition conditions, including occlusion, clothing changes, and multi-camera video observations. Their respective image counts are summarized in Table~\ref{tab:train}. Together, the curated sources contain 782,064 training images and 10,036 training identities. The four public evaluation benchmarks are excluded from training, validation, and checkpoint selection; the loss-sweep winner is identified from their reported averages\rev{, and Section~\ref{sec:val-vs-target} compares these averages with the source-validation scores}.
 
 \begin{table}[t]
 \centering
-\caption{Composition of the multi-source training dataset.}
+\caption{Composition of the multi-source training dataset\rev{ and its identity-disjoint partition. Validation identities and images are used only for checkpoint selection (Section~\ref{sec:training}) and never receive a class index.}}
 \label{tab:train}
-\begin{tabular*}{\textwidth}{@{}l@{\extracolsep{\fill}}r@{}}
+\scriptsize
+\begin{tabular*}{\textwidth}{@{}l*{4}{@{\extracolsep{\fill}}r}@{}}
 \toprule
-\textbf{Dataset} & \textbf{Images} \\
+\textbf{Dataset} & \rev{\textbf{Train IDs}} & \textbf{\rev{Train }Images} & \rev{\textbf{Val.\ IDs}} & \rev{\textbf{Val.\ images}} \\
 \midrule
-CUHK03-NP~\cite{li2014deepreid,zhong2017reranking} & 5,892 \\
-LaST~\cite{shu2022last} & 71,248 \\
-Occluded-PoseTrack-ReID~\cite{somers2024kpr} & 14,266 \\
-DeepChange~\cite{xu2023deepchange} & 60,916 \\
-LPW~\cite{su2016deep} & 338,952 \\
-ORBench RGB~\cite{zuo2025reid5o} & 21,564 \\
-PRID2011~\cite{hirzer2011person} & 31,690 \\
-RPIfield~\cite{zheng2018rpifield} & 179,996 \\
-IUST PersonReID~\cite{moghaddam2025iust} & 57,540 \\
+CUHK03-NP~\cite{li2014deepreid,zhong2017reranking} & \rev{614} & 5,892 & \rev{153} & \rev{1,473} \\
+LaST\rev{$^{\dagger}$}~\cite{shu2022last} & \rev{5,000} & 71,248 & \rev{56} & \rev{21,379} \\
+Occluded-PoseTrack-ReID~\cite{somers2024kpr} & \rev{800} & 14,266 & \rev{200} & \rev{3,632} \\
+DeepChange~\cite{xu2023deepchange} & \rev{360} & 60,916 & \rev{90} & \rev{14,093} \\
+LPW~\cite{su2016deep} & \rev{1,580} & 338,952 & \rev{395} & \rev{79,495} \\
+ORBench RGB~\cite{zuo2025reid5o} & \rev{480} & 21,564 & \rev{120} & \rev{5,368} \\
+PRID2011~\cite{hirzer2011person} & \rev{160} & 31,690 & \rev{40} & \rev{8,343} \\
+RPIfield~\cite{zheng2018rpifield} & \rev{88} & 179,996 & \rev{24} & \rev{31,488} \\
+IUST PersonReID~\cite{moghaddam2025iust} & \rev{954} & 57,540 & \rev{239} & \rev{14,853} \\
 \midrule
-\textbf{Total} & \textbf{782,064} \\
+\textbf{Total} & \rev{\textbf{10,036}} & \textbf{782,064} & \rev{\textbf{1,317}} & \rev{\textbf{180,124}} \\
 \bottomrule
 \end{tabular*}
+
+\smallskip
+\raggedright\scriptsize \rev{$^{\dagger}$Official LaST split; its validation gallery includes 20,000 unlabeled distractors.}
 \end{table}
 
 \subsection{Data Harmonization and Partitioning}
 \label{sec:train-curation}
 
 The source datasets differ in directory structure, identity conventions, camera metadata, and annotation formats. Each source was audited and converted into a common metadata schema with consistent sample identifiers, identity keys, and camera fields.
-Identity labels were remapped into a global index space containing 10,036 identities, with identity spaces kept separate across source datasets. Each source was partitioned into training and validation identities, using an approximately 80/20 split where applicable and respecting source-specific release protocols. (Section~\ref{sec:training}).
+\rev{The curated pool contains 11,353 source-scoped identities (10,036 training and 1,317 validation; Table~\ref{tab:train}). Identity spaces are kept separate across sources, so this is not a count of distinct people. Each source was first partitioned into identity-disjoint training and validation sets. We used an approximately 80/20 split for eight sources. For LaST we kept the official partition, so all 5,000 of its training identities are used for training and its official validation set (56 query identities) is used for validation. Table~\ref{tab:train} gives the per-source partition.}
 
-The pooled training set is strongly imbalanced: LPW and RPIfield alone account for roughly two thirds of all images, whereas CUHK03-NP contributes less than one percent. Sampling identities uniformly from the pool would therefore let a few video-derived sources dominate the gradient, while sampling sources uniformly would repeatedly revisit the identities of the smallest datasets. We adopt an intermediate, domain-balanced scheme. Each minibatch is filled with $P$ identity slots; for each slot, a source $d$ is drawn with probability
-\begin{equation}
-\pi_d=\frac{\sqrt{N_d}}{\sum_{d'}\sqrt{N_{d'}}},
-\end{equation}
-where $N_d$ is the number of training identities in source $d$. An identity is then taken from a per-source queue that is reshuffled whenever it is exhausted, so every identity of a source is visited before any is repeated, and identities already present in the current minibatch are skipped. Finally, $K$ images of that identity are drawn without replacement from a per-identity pool, or with replacement when the identity has fewer than $K$ images. With $P=16$ and $K=8$, every minibatch contains positives and negatives for each anchor, as required by batch-hard triplet mining, while the square-root weighting keeps large sources represented without allowing them to dominate.
+The pooled training set is strongly imbalanced: LPW and RPIfield alone account for roughly two thirds of all images, whereas CUHK03-NP contributes less than one percent. Sampling identities uniformly from the pool would therefore let a few video-derived sources dominate the gradient, while sampling sources uniformly would repeatedly revisit the identities of the smallest datasets. We adopt an intermediate, domain-balanced scheme. Each minibatch is filled with $P$ identity slots; for each slot, a source $d$ is drawn with probability $\pi_d=\sqrt{N_d}/\sum_{d'}\sqrt{N_{d'}}$, where $N_d$ is the number of training identities in source $d$. An identity is then taken from a per-source queue that is reshuffled whenever it is exhausted, so every identity of a source is visited before any is repeated, and identities already present in the current minibatch are skipped. Finally, $K$ images of that identity are drawn without replacement from a per-identity pool, or with replacement when the identity has fewer than $K$ images. With $P=16$ and $K=8$, every minibatch contains positives and negatives for each anchor, as required by batch-hard triplet mining, while the square-root weighting keeps large sources represented without allowing them to dominate.
 
 
 \subsection{Unseen Public Benchmarks}
 \label{sec:public-test}
 
-Cross-domain retrieval is evaluated on four public benchmarks excluded from training and model selection: Market-1501~\cite{zheng2015scalable}, MSMT17~\cite{wei2018person}, DukeMTMC-reID~\cite{zheng2017unlabeled}, and Occluded-Duke~\cite{miao2019occluded}. These benchmarks cover different evaluation conditions, from conventional still-image retrieval to large-scale multi-camera and occlusion-heavy scenarios. Their query and gallery sizes are summarized in Table~\ref{tab:public}.
+Cross-domain retrieval is evaluated on four public benchmarks excluded from training and model selection: Market-1501~\cite{zheng2015scalable}, MSMT17~\cite{wei2018person}, DukeMTMC-reID~\cite{zheng2017unlabeled}, and Occluded-Duke~\cite{miao2019occluded}. These benchmarks cover different evaluation conditions, from conventional still-image retrieval to large-scale multi-camera and occlusion-heavy scenarios. \rev{Their query/gallery sizes are 3,368/19,732 (Market-1501), 11,659/82,161 (MSMT17), 2,228/17,661 (DukeMTMC-reID), and 2,210/17,661 (Occluded-Duke).} Occluded-Duke is derived from DukeMTMC; this relationship is acknowledged when interpreting results\rev{, and Section~\ref{sec:backbone-results} reports Market-1501/MSMT17 separately from the Duke family}.
 
-\begin{table}[t]
-\centering
-\caption{Query and gallery sizes of the unseen public evaluation benchmarks.}
-\label{tab:public}
-\begin{tabular*}{\textwidth}{@{}l@{\extracolsep{\fill}}r@{\extracolsep{\fill}}r@{}}
-\toprule
-\textbf{Dataset} & \textbf{Query} & \textbf{Gallery} \\
-\midrule
-Market-1501~\cite{zheng2015scalable} & 3,368 & 19,732 \\
-MSMT17~\cite{wei2018person} & 11,659 & 82,161 \\
-DukeMTMC-reID~\cite{zheng2017unlabeled} & 2,228 & 17,661 \\
-Occluded-Duke~\cite{miao2019occluded} & 2,210 & 17,661 \\
-\bottomrule
-\end{tabular*}
-\end{table}
+\subsection{\rev{Source--Target Overlap Audit}}
+\label{sec:overlap}
 
-Occluded-Duke is derived from DukeMTMC; this relationship is acknowledged when interpreting results.
+
+No source is documented as derived from Market-1501, DukeMTMC-reID, or MSMT17. We also compared all 962,188 source images (training and validation) with all 152,859 target images, and the sources with each other, using SHA-1 file hashes, a 64-bit perceptual hash (Hamming distance $\le4$), and nearest neighbours in the SBS ArcFace embedding, thresholded at the 99th percentile of each benchmark's own hardest-impostor similarity. We found no exact duplicates and no neighbour above the threshold. The highest target-to-source similarity, 0.59, is below every benchmark's median same-identity similarity. The perceptual hash flagged 37 target images (33 MSMT17, 4 DukeMTMC-reID, two of which are also in the gallery Occluded-Duke shares) and 75 cross-source pairs. Each target image matched a single source image with embedding similarity $\le0.13$, and visual inspection showed different people in every case, so these are collisions between low-texture crops. We therefore found no evidence of image- or identity-level overlap.
+
 
 %==============================================================================
 
@@ -169,20 +169,13 @@ Occluded-Duke is derived from DukeMTMC; this relationship is acknowledged when i
 \subsection{Model Architecture}
 \label{sec:architecture}
 
-This work compares three existing convolutional architectures rather than introducing a new model. The primary eight-objective loss sweep uses the FastReID Strong Baseline (SBS)~\cite{he2023fastreid,song2020strong}. FastReID serves as the implementation framework, while the SBS combines a ResNet-50 backbone with instance-batch normalization (IBN)~\cite{pan2018two}, generalized-mean (GeM) pooling, and a batch-normalization neck to produce a 2048-dimensional embedding. The cross-backbone comparison additionally includes OSNet~\cite{zhou2022learning} and ConvNeXt-S~\cite{liu2022convnet}. It compares the FastReID Circle-softmax-plus-triplet default against the candidate selected from the eight-configuration loss sweep. All architectures use the same multi-source training data, input resolution, optimization schedule, and evaluation protocols. Training is implemented in PyTorch using the FastReID codebase, extended with our multi-source data loader and domain-balanced sampler (Section~\ref{sec:train-curation}).
+This work compares three existing convolutional architectures rather than introducing a new model. The primary eight-objective loss sweep uses the FastReID Strong Baseline (SBS)~\cite{he2023fastreid,song2020strong}. FastReID serves as the implementation framework, while the SBS combines a ResNet-50 backbone with instance-batch normalization (IBN)~\cite{pan2018two}, generalized-mean (GeM) pooling, and a batch-normalization neck to produce a 2048-dimensional embedding. The cross-backbone comparison additionally includes OSNet~\cite{zhou2022learning} and ConvNeXt-S~\cite{liu2022convnet}. All architectures use the same multi-source training data, input resolution, optimization schedule, and evaluation protocols. Training is implemented in PyTorch using the FastReID codebase, extended with our multi-source data loader and domain-balanced sampler (Section~\ref{sec:train-curation}).
 
 \subsection{Training Setup}
 \label{sec:training}
-The eight SBS configurations differ in identity-learning head and triplet supervision (Section~\ref{sec:objectives}); all architectures use their corresponding ImageNet-pretrained weights. We train with Adam (learning rate $3.5\times10^{-4}$, weight decay $5\times10^{-4}$) for 50 \emph{virtual epochs} of 2,000 sampled updates each, freezing the backbone for the first 1,000 updates. The learning rate uses 1,000-update linear warm-up, a 20-epoch delay, cosine decay, and a $7\times10^{-7}$ minimum. Batches contain 128 images with eight instances per identity and use domain-balanced sampling (Section~\ref{sec:train-curation}). Cross-entropy heads use label smoothing ($\epsilon=0.1$); triplet variants use hard mining with zero margin. Training uses mixed precision and data-parallel replication across two GPUs, while validation features are extracted in full precision. Each SBS configuration uses seeds $0$--$2$; the cross-backbone comparison applies the same schedule and evaluation protocol to the FastReID default and sweep-selected objective.
+The eight SBS configurations differ in identity-learning head and triplet supervision (Section~\ref{sec:objectives}); all architectures use their corresponding ImageNet-pretrained weights. We train with Adam (learning rate $3.5\times10^{-4}$, weight decay $5\times10^{-4}$) for 50 \emph{virtual epochs} of 2,000 sampled updates each, freezing the backbone for the first 1,000 updates. The learning rate uses 1,000-update linear warm-up, a 20-epoch delay, cosine decay, and a $7\times10^{-7}$ minimum. Batches contain 128 images drawn by PK sampling~\cite{hermans2017triplet}, with eight instances per identity, and use domain-balanced sampling (Section~\ref{sec:train-curation}). Cross-entropy heads use label smoothing ($\epsilon=0.1$); triplet variants use hard mining with zero margin. Training uses mixed precision and data-parallel replication across two GPUs, while validation features are extracted in full precision. Each SBS configuration uses seeds $0$--$2$; the cross-backbone comparison applies the same schedule and evaluation protocol to the FastReID default and sweep-selected objective\rev{, and the ArcFace margin study (Section~\ref{sec:backbone-results}) adds $m\in\{0.25,0.5\}$ on all three backbones with the same seeds}.
 
-For checkpoint selection, source-specific held-out identities follow official partitions where available and predefined cross-view or cross-context splits otherwise. Every five virtual epochs, we evaluate each protocol using L2-normalized cosine similarity, excluding gallery images that share both identity and camera with a query. The selected checkpoint maximizes the unweighted mean validation score across protocols:
-
-\begin{equation}
-s_i =
-\frac{\mathrm{Rank\text{-}1}_i+\mathrm{mAP}_i}{2}.
-\end{equation}
-
-The final checkpoint maximizes the mean of $s_i$ across validation protocols.
+For checkpoint selection, source-specific held-out identities follow official partitions where available and predefined cross-view or cross-context splits otherwise. Every five virtual epochs, we evaluate each protocol using L2-normalized cosine similarity, \rev{ignoring gallery images of the query's identity that come from the same camera (or, for sources without camera labels, the same tracklet or scene), as in standard Re-ID evaluation}. The selected checkpoint maximizes the unweighted mean \rev{of $s_i=(\mathrm{Rank\text{-}1}_i+\mathrm{mAP}_i)/2$ over validation protocols~$i$.}
 
 \subsection{Identity-Learning Objectives in a Unified View}
 \label{sec:objectives}
@@ -190,38 +183,16 @@ The final checkpoint maximizes the mean of $s_i$ across validation protocols.
 We compare different identity-learning heads using a common notation that distinguishes their target and non-target scores and the class structures they assume. The implementations follow the cited formulations; the objective configurations are summarized in Table~\ref{tab:unified}.
 
 \paragraph{Notation and cross-entropy heads.}
-Let $\mathbf{f}\in\mathbb{R}^{d}$ denote the embedding of an image with identity label $y$, and let $C=10{,}036$ denote the number of training identities. Linear softmax uses bias-free logits $z_j=\mathbf{w}_j^{\top}\mathbf{f}$, following the BNNeck design~\cite{luo2019bag}. For angular heads, features and class centers are $\ell_2$-normalized, such that
-
+Let $\mathbf{f}\in\mathbb{R}^{d}$ denote the embedding of an image with identity label $y$, and let $C=10{,}036$ denote the number of training identities. Linear softmax uses bias-free logits $z_j=\mathbf{w}_j^{\top}\mathbf{f}$, following the BNNeck design~\cite{luo2019bag}. For angular heads, features and class centers are $\ell_2$-normalized, so that $\cos\theta_j=\mathbf{w}_j^{\top}\mathbf{f}/(\|\mathbf{w}_j\|\|\mathbf{f}\|)$\rev{, and $s$ denotes the logit scale}. With label-smoothed targets \rev{$q_y=1-\epsilon$ and $q_j=\epsilon/(C-1)$ for $j\neq y$}, the cross-entropy heads minimize
 \begin{equation}
-\cos\theta_j =
-\frac{\mathbf{w}_j^{\top}\mathbf{f}}
-{\|\mathbf{w}_j\|\|\mathbf{f}\|},
-\end{equation}
-
-where $s$ denotes the logit scale. Cross-entropy-based heads use label smoothing with $\epsilon=0.1$. The smoothed target distribution is defined as
-
-\begin{equation}
-q_j =
-\begin{cases}
-1-\epsilon, & j=y,\\
-\frac{\epsilon}{C-1}, & j\neq y.
-\end{cases}
-\end{equation}
-
-Given the head-specific logits $z_j$ and softmax probabilities $p_j$, the classification objective is
-
-\begin{equation}
-\mathcal{L}_{\mathrm{CE}}
-=
--\sum_{j=1}^{C}q_j\log p_j,
+\mathcal{L}_{\mathrm{CE}}=-\sum_{j=1}^{C}q_j\log p_j,
 \qquad
-p_j=\frac{\exp(z_j)}{\sum_{k=1}^{C}\exp(z_k)}.
+p_j=\frac{\exp(z_j)}{\sum_{k=1}^{C}\exp(z_k)},
 \end{equation}
-
-SphereFace2 instead employs an independent binary-classification objective, described below.
+where $z_j$ are the head-specific logits. SphereFace2 instead employs an independent binary-classification objective, described below.
 
 \paragraph{Classification heads.}
-For Sub-center ArcFace, each identity is represented by $K$ centers. The target identity uses its best-matching center, while each non-target identity is represented by its maximum-similarity center. The Circle-softmax formulation corresponds to the class-level variant implemented in the Strong Baseline rather than the pair-based Circle Loss formulation.
+For Sub-center ArcFace, each identity is represented by $K$ centers. The target identity uses its best-matching center, while each non-target identity is represented by its maximum-similarity center.
 
 \begin{table}[t]
 \caption{Unified view of the compared identity-learning heads. $\theta_j$ denotes the angle between a feature and a class center, while $z_y$ and $z_j$ denote target and non-target logits for cross-entropy heads.}
@@ -266,57 +237,26 @@ SphereFace2~\cite{wen2022sphereface2}
 \end{tabular*}
 \end{table}
 
-For Circle-softmax, the adaptive weights are defined as
+For Circle-softmax, the adaptive weights are $\alpha_p=[1+m-\cos\theta_y]_+$ and $\alpha_n^j=[\cos\theta_j+m]_+$, with $\Delta_p=1-m$ and $\Delta_n=m$. These weights are treated as constants during backpropagation. This is the class-level head used by FastReID, rather than the pair-based objective introduced in the original Circle Loss formulation~\cite{sun2020circle,song2020strong}.
 
+SphereFace2 replaces the softmax over identities with $C$ independent binary classifiers~\cite{wen2022sphereface2}. We use its SphereFace2-C formulation with an additive margin and the similarity adjustment $g(z)=2\,((z+1)/2)^t-1$. \rev{With $\ell(x)=\log(1+e^{x})$,} the resulting objective is
 \begin{equation}
-\alpha_p=[1+m-\cos\theta_y]_+,
-\qquad
-\alpha_n^j=[\cos\theta_j+m]_+,
+\mathcal{L}_{\mathrm{SF2}}=
+\tfrac{\omega\lambda}{r}\,\ell\big(-r(g(\cos\theta_y)-m)-b\big)
++\tfrac{\omega(1-\lambda)}{r}\sum_{j\ne y}\ell\big(r(g(\cos\theta_j)+m)+b\big).
 \end{equation}
-
-with $\Delta_p=1-m$ and $\Delta_n=m$. These weights are treated as constants during backpropagation. This is the class-level head used by FastReID, rather than the pair-based objective introduced in the original Circle Loss formulation~\cite{sun2020circle,song2020strong}.
-
-SphereFace2 replaces the softmax over identities with $C$ independent binary classifiers~\cite{wen2022sphereface2}. We use its SphereFace2-C formulation with an additive margin and similarity adjustment:
-
-\begin{equation}
-g(z)=2\left(\frac{z+1}{2}\right)^t-1.
-\end{equation}
-
-The resulting objective is
-
-\begin{equation}
-\begin{split}
-\mathcal{L}_{\mathrm{SF2}}={}&
-\frac{\omega\lambda}{r}
-\log\left(1+\exp\left[-\left(r(g(\cos\theta_y)-m)+b\right)\right]\right)
-\\
-&+
-\frac{\omega(1-\lambda)}{r}
-\sum_{j\ne y}
-\log\left(1+\exp\left[r(g(\cos\theta_j)+m)+b\right]\right).
-\end{split}
-\end{equation}
-
 Here, $r$ denotes the hypersphere radius, $m$ the margin, $\lambda$ balances the positive term against the negative terms, $b$ is a learnable bias, and $\omega$ is a constant loss weight. We adopt the reference implementation settings $r=40$, $m=0.4$, $\lambda=0.9$, $t=3$, and $\omega=50$. The bias $b$ is initialized to balance the positive and negative terms at the beginning of training. As in the reference implementation, the similarity adjustment and margin are treated as constant offsets during backpropagation, with gradients computed with respect to the cosine similarities.
 
 \paragraph{Triplet loss and evaluated configurations.}
-When enabled, hard-mined triplet loss is added to the head-specific objective. The configured margin is zero, corresponding to the soft-margin formulation used in the FastReID implementation:
+When enabled, the hard-mined triplet loss $\mathcal{L}_{\mathrm{tri}}=\log\left(1+\exp(d_{ap}-d_{an})\right)$ is added to the head-specific objective; its configured margin of zero corresponds to the soft-margin formulation used in FastReID. Here $d_{ap}$ and $d_{an}$ denote the Euclidean distances from an anchor to its hardest positive and hardest negative, respectively. These distances are computed using the unnormalized BNNeck features. Mining is performed within each device's sub-batch of 64 images, containing eight identities with eight images per identity.
 
-\begin{equation}
-\mathcal{L}_{\mathrm{tri}}
-=
-\log\left(1+\exp(d_{ap}-d_{an})\right),
-\end{equation}
-
-where $d_{ap}$ and $d_{an}$ denote the Euclidean distances from an anchor to its hardest positive and hardest negative, respectively. These distances are computed using the unnormalized BNNeck features. Mining is performed within each device's sub-batch of 64 images, containing eight identities with eight images per identity.
-
-The primary loss sweep comprises eight candidate configurations: linear softmax, ArcFace, Sub-center ArcFace, and SphereFace2, each evaluated both without and with hard-mined triplet loss. Thus, triplet supervision is an explicit comparison factor for every candidate head. The FastReID Circle-softmax-plus-triplet default is not part of this sweep; it is reserved as the reference objective in the separate comparison across the SBS, OSNet, and ConvNeXt-S. All eight candidate configurations use the same FastReID Strong Baseline architecture; only the identity-learning head and the use of triplet loss vary.
+\rev{The loss sweep thus crosses the four heads with and without triplet loss on the same Strong Baseline, while the Circle-softmax-plus-triplet default serves only as the cross-backbone reference.}
 
 
 \subsection{Evaluation Metrics}
 \label{sec:metrics}
 
-We evaluate retrieval performance using mean average precision (mAP) and Rank-1 accuracy, following the standard query and gallery protocols of each benchmark. Extracted features are $\ell_2$-normalized and ranked using cosine similarity. All models are evaluated using identical query and gallery roles within each benchmark, ensuring consistent comparisons across objective configurations and architectures.
+We evaluate retrieval performance using mean average precision (mAP) and Rank-1 accuracy, following the standard query and gallery protocols of each benchmark. Extracted features are $\ell_2$-normalized and ranked using cosine similarity.
 
 
 %==============================================================================
@@ -324,20 +264,20 @@ We evaluate retrieval performance using mean average precision (mAP) and Rank-1 
 \section{Results}
 \label{sec:results}
 
-The primary objective comparison comprises 24 training runs (eight candidate configurations $\times$ three seeds). Held-out retrieval is reported on four public benchmarks Market-1501, MSMT17, DukeMTMC-reID, and Occluded-Duke using the unseen-target evaluation bundle. Each table cell gives mean mAP / Rank-1 (\%) with seed standard deviations ($\pm$). The average column is the unweighted mean across the four benchmarks.
+The primary objective comparison comprises 24 training runs (eight candidate configurations $\times$ three seeds). Held-out retrieval is reported on the four public benchmarks\rev{.} Each table cell gives mean mAP / Rank-1 (\%) with seed standard deviations ($\pm$). The average column is the unweighted mean across the four benchmarks.
 
 \subsection{Objective Comparison}
 \label{sec:objective-results}
 
-Tables~\ref{tab:noTriplet} and~\ref{tab:triplet} compare the evaluated classification objectives without and with triplet supervision, respectively. This comparison examines their retrieval performance under the same SBS architecture and multi-source training protocol.
+Tables~\ref{tab:noTriplet} and~\ref{tab:triplet} compare the evaluated classification objectives without and with triplet supervision, respectively.
 
 \begin{table}[t]
 \caption{Objective comparison without triplet loss: mean mAP / Rank-1 (\%) over 3 seeds on four held-out benchmarks.}
 \label{tab:noTriplet}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\textwidth}{@{}l*{5}{@{\extracolsep{\fill}}c}@{}}
+\setlength{\tabcolsep}{4pt}\setlength{\aboverulesep}{0pt}\setlength{\belowrulesep}{0pt}\renewcommand{\arraystretch}{1.25}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}l|c|c|c|c|c@{}}
 \toprule
 Objective & Market & MSMT17 & Duke & Occ-Duke & Avg. \\
 \midrule
@@ -346,7 +286,7 @@ ArcFace & \mstd{69.8}{0.3} / \mstd{87.8}{0.2} & \mstd{23.5}{0.4} / \mstd{49.3}{0
 Sub-center ArcFace & \mstd{64.1}{0.2} / \mstd{85.6}{0.2} & \mstd{20.6}{0.3} / \mstd{45.4}{0.5} & \mstd{52.1}{1.0} / \mstd{69.3}{0.8} & \mstd{25.4}{0.6} / \mstd{33.7}{0.3} & \mstd{40.6}{0.5} / \mstd{58.5}{0.4} \\
 SphereFace2 & \mstd{60.3}{1.4} / \mstd{83.5}{0.4} & \mstd{16.7}{1.0} / \mstd{37.9}{1.2} & \mstd{43.6}{4.3} / \mstd{65.6}{2.5} & \mstd{21.0}{2.3} / \mstd{31.9}{2.2} & \mstd{35.4}{2.2} / \mstd{54.7}{1.4} \\
 \bottomrule
-\end{tabular*}
+\end{tabular}}
 \end{table}
 
 \begin{table}[t]
@@ -354,8 +294,8 @@ SphereFace2 & \mstd{60.3}{1.4} / \mstd{83.5}{0.4} & \mstd{16.7}{1.0} / \mstd{37.
 \label{tab:triplet}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular*}{\textwidth}{@{}l*{5}{@{\extracolsep{\fill}}c}@{}}
+\setlength{\tabcolsep}{4pt}\setlength{\aboverulesep}{0pt}\setlength{\belowrulesep}{0pt}\renewcommand{\arraystretch}{1.25}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}l|c|c|c|c|c@{}}
 \toprule
 Objective & Market & MSMT17 & Duke & Occ-Duke & Avg. \\
 \midrule
@@ -364,17 +304,17 @@ ArcFace & \mstd{70.4}{0.8} / \mstd{87.9}{0.4} & \mstd{22.0}{0.2} / \mstd{46.6}{0
 Sub-center ArcFace & \mstd{67.6}{0.6} / \mstd{87.1}{0.4} & \mstd{20.7}{0.4} / \mstd{44.4}{0.8} & \mstd{54.1}{0.5} / \mstd{70.3}{0.6} & \mstd{26.2}{0.8} / \mstd{33.3}{1.1} & \mstd{42.1}{0.5} / \mstd{58.8}{0.7} \\
 SphereFace2  & \mstd{62.2}{2.0} / \mstd{84.4}{0.9} & \mstd{16.3}{0.8} / \mstd{37.8}{1.9} & \mstd{45.2}{0.7} / \mstd{66.4}{0.6} & \mstd{23.0}{0.8} / \mstd{34.9}{0.4} & \mstd{36.7}{0.7} / \mstd{55.9}{0.7} \\
 \bottomrule
-\end{tabular*}
+\end{tabular}}
 \end{table}
 
 
-ArcFace without triplet achieves the highest four-benchmark average of all eight candidates (44.8\% mAP and 61.9\% Rank-1), with low variation across seeds ($\pm$0.3 mAP and $\pm$0.1 Rank-1). Its margin is not driven by a single dataset: it is the best or within one standard deviation of the best configuration on every benchmark, and its advantage is largest on MSMT17, the largest and most heterogeneous target, where it reaches 23.5\% mAP and 49.3\% Rank-1. The ranking of heads is the same with and without triplet loss: ArcFace is followed by Sub-center ArcFace, while SphereFace2 and linear softmax trail by 8--10 points in average mAP.
+ArcFace without triplet achieves the highest four-benchmark average of all eight candidates (44.8\% mAP and 61.9\% Rank-1), with low variation across seeds ($\pm$0.3 mAP and $\pm$0.1 Rank-1). Its margin is not driven by a single dataset: it is the best or within one standard deviation of the best configuration on every benchmark, and its advantage is largest on MSMT17, the largest and most heterogeneous target, where it reaches 23.5\% mAP and 49.3\% Rank-1. The top two places are the same with and without triplet loss: ArcFace is followed by Sub-center ArcFace, while SphereFace2 and linear softmax trail ArcFace by 7.6--10.4 points in average mAP.
 
-The two head families with an angular margin outperform the unnormalized linear softmax by a wide margin, which is consistent with the view that normalizing features and class centers produces an embedding geometry that ranks better under the cosine similarity used at retrieval time. Representing each identity with three sub-centers does not help on average, however. Sub-center ArcFace was designed to absorb label noise and intra-class multimodality, both of which are present in our pooled sources, yet it remains 4.2 points below single-center ArcFace in average mAP. One plausible explanation is that sub-centers fit source-specific appearance modes, such as different clothing or scenes of the same identity, that the retrieval embedding then fails to merge at test time.
+The two ArcFace-based heads outperform the unnormalized linear softmax by a wide margin, which is consistent with the view that normalizing features and class centers produces an embedding geometry that ranks better under the cosine similarity used at retrieval time. Representing each identity with three sub-centers does not help on average, however. Sub-center ArcFace was designed to absorb label noise and intra-class multimodality, both of which are present in our pooled sources, yet it remains 4.2 points below single-center ArcFace in average mAP. One plausible explanation is that sub-centers fit source-specific appearance modes, such as different clothing or scenes of the same identity, that the retrieval embedding then fails to merge at test time.
 
 The effect of triplet supervision depends on the head. It lowers average mAP by 2.3 points for linear softmax and by 0.5 points for ArcFace, but raises it by 1.5 points for Sub-center ArcFace and by 1.3 points for SphereFace2. It also reduces SphereFace2's seed variation from 2.2 to 0.7 mAP points. For ArcFace, the small average decline includes a larger drop on MSMT17 ($-1.5$ mAP and $-2.7$ Rank-1), while Market-1501 changes slightly in the opposite direction. Thus, triplet loss is not a uniformly beneficial addition; its effect depends on the identity head.
 
-Finally, all ArcFace and Sub-center ArcFace variants exceed the FastReID Circle-softmax-plus-triplet default on the same architecture (40.6\% mAP and 57.9\% Rank-1; Table~\ref{tab:backbone}). Since ArcFace with triplet and the default differ only in the classification head under our shared protocol, the 3.7-point gap between them can be attributed to the head itself.
+Finally, all ArcFace and Sub-center ArcFace variants match or exceed the FastReID Circle-softmax-plus-triplet default on the same architecture (40.6\% mAP and 57.9\% Rank-1; Table~\ref{tab:backbone}). Since ArcFace with triplet and the default differ only in the classification head under our shared protocol, the 3.7-point gap between them can be attributed to the head itself \rev{(95\% bootstrap CI [3.51, 4.03]; Section~\ref{sec:significance})}.
 
 \subsection{Cross-Backbone Comparison}
 \label{sec:backbone-results}
@@ -386,8 +326,8 @@ To examine whether the best objective of the sweep transfers beyond the primary 
 \label{tab:backbone}
 \centering
 \scriptsize
-\setlength{\tabcolsep}{3pt}
-\resizebox{\textwidth}{!}{\begin{tabular}{@{}ll*{5}{c}@{}}
+\setlength{\tabcolsep}{3pt}\setlength{\aboverulesep}{0pt}\setlength{\belowrulesep}{0pt}\renewcommand{\arraystretch}{1.25}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}ll|c|c|c|c|c@{}}
 \toprule
 Backbone & Objective & Market & MSMT17 & Duke & Occ-Duke & Avg. \\
 \midrule
@@ -404,9 +344,67 @@ ConvNeXt-S & ArcFace & \mstd{61.9}{0.2} / \mstd{83.9}{0.2} & \mstd{15.3}{0.6} / 
 \end{table}
 
 With the FastReID default objective, the ranking of backbones is inversely related to their size. OSNet, with fewer than 2M deployed parameters, achieves the strongest four-benchmark average (43.6\% mAP and 60.8\% Rank-1), 3.0 mAP points above the Strong Baseline, and the gain is concentrated on MSMT17 (+6.0 mAP and +10.9 Rank-1). ConvNeXt-S, the largest model, is the weakest (37.4\% and 54.9\%) and also the least stable across seeds. Its larger capacity may be harder to exploit with the available training data and the training setup used.
-Changing the objective does not move the three backbones in the same direction. On the Strong Baseline, ArcFace raises the average by 4.2 mAP and 4.0 Rank-1, to 44.8\% and 61.9\%, which is the best result in the study and exceeds every OSNet run. On ConvNeXt-S the same swap helps on all four benchmarks, by 2.6 mAP and 2.4 Rank-1 on average, and it narrows but does not close the gap to the Strong Baseline. On OSNet it does the opposite: average mAP falls by 1.6 points, from 43.6\% to 42.0\%, while Rank-1 is essentially unchanged (60.8\% to 61.0\%). The OSNet loss is concentrated where the default was already strong, with $-4.6$ mAP on Market-1501, $-1.9$ on DukeMTMC-reID, and $-1.4$ on Occluded-Duke. MSMT17 is the only benchmark on which ArcFace improves all three architectures, by 8.0, 1.5, and 1.6 mAP respectively.
+Changing the objective does not move the three backbones in the same direction. On the Strong Baseline, ArcFace raises the average by 4.2 mAP and 4.0 Rank-1, to 44.8\% and 61.9\%, which is the best result in the study and exceeds every OSNet run. On ConvNeXt-S the same swap helps on all four benchmarks, by 2.6 mAP and 2.4 Rank-1 on average, and it narrows but does not close the gap to the Strong Baseline. On OSNet it does the opposite: average mAP falls by 1.6 points, from 43.6\% to 42.0\%, while Rank-1 is essentially unchanged (60.8\% to 61.0\%). The OSNet loss is concentrated where the default was already strong, with $-4.6$ mAP on Market-1501, $-1.9$ on DukeMTMC-reID, and $-1.4$ on Occluded-Duke. MSMT17 is the only benchmark on which ArcFace improves all three architectures, by 8.0, 1.5, and 1.6 mAP respectively. \rev{Since DukeMTMC-reID and Occluded-Duke share a gallery, Table~\ref{tab:valtarget} separates them from Market-1501/MSMT17. The interaction holds in both groups. ArcFace changes mAP by +5.2/+3.3 (non-Duke/Duke family) on the Strong Baseline, +2.2/+3.1 on ConvNeXt-S, and $-1.6$/$-1.7$ on OSNet.}
+
+\rev{ArcFace above uses $m=0.35$ on every backbone. Retraining it with $m=0.25$ and $m=0.5$ (Table~\ref{tab:valtarget}) confirms $m=0.35$ on the Strong Baseline: the other margins reach 41.6 and 43.7 mAP against 44.8, while both still exceed the default (bootstrap $\Delta$mAP +1.05 [0.73, 1.38] and +3.11 [2.82, 3.39]). On OSNet, $m=0.25$ lowers ArcFace to 38.3 mAP and $m=0.5$ raises it to 43.0, which is still below the 43.6 of the default: the gap narrows from 1.6 to 0.6 mAP, but the interaction persists under per-backbone tuning. On ConvNeXt-S, $m=0.35$ remains the best margin (40.0 mAP); $m=0.25$ and $m=0.5$ both reach 37.4, the same as the default.}
 
 What the experiment shows is that the best objective and the best architecture are not independent choices. Selecting ArcFace on the Strong Baseline and applying it unchanged made OSNet worse, and the strongest deployed system is the Strong Baseline with ArcFace, not the smallest model.
+
+\subsection{\rev{Source Validation versus Unseen-Target Ranking}}
+\label{sec:val-vs-target}
+
+\rev{
+Table~\ref{tab:valtarget} places each run's source-validation score (Section~\ref{sec:training}) next to its unseen-target results. On validation, SphereFace2 is the strongest head (84.6 with triplet, 84.4 without), ahead of ArcFace (84.2 with triplet, 82.7 without). On the unseen benchmarks the order reverses: SphereFace2 ranks fifth and seventh, 8.1 and 9.4 mAP below ArcFace, which ranks first. Sub-center ArcFace is last on validation but fourth on the targets. The FastReID default has the highest validation score on every backbone, yet ArcFace surpasses it on the targets for the Strong Baseline and ConvNeXt-S. Strong discrimination within the source domains thus does not translate into better retrieval on unseen camera networks.
+}
+
+\begin{table}[t]
+\caption{Source-validation score (mean$\pm$std over seeds) versus unseen-target results; ranks are among the eight sweep configurations\rev{, and ArcFace uses $m=0.35$ unless stated}. Non-Duke: mean of Market-1501 and MSMT17; Duke fam.: mean of DukeMTMC-reID and Occluded-Duke (mAP / Rank-1, \%, \rev{unrounded seed means}).}
+\label{tab:valtarget}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular*}{\textwidth}{@{}l*{6}{@{\extracolsep{\fill}}c}@{}}
+\toprule
+Configuration & Val.\ score & Val.\ rank & Avg.\ mAP & Target rank & Non-Duke & Duke fam. \\
+\midrule
+SBS Linear softmax & \mstd{79.5}{0.2} & 6 & 36.2 & 6 & 37.4 / 58.6 & 34.9 / 46.3 \\
+SBS Linear softmax + Triplet & \mstd{79.0}{0.3} & 7 & 33.9 & 8 & 34.3 / 56.0 & 33.4 / 45.9 \\
+SBS ArcFace & \mstd{82.7}{0.5} & 4 & 44.8 & 1 & 46.7 / 68.6 & 42.9 / 55.3 \\
+SBS ArcFace + Triplet & \mstd{84.2}{0.1} & 3 & 44.3 & 2 & 46.2 / 67.2 & 42.5 / 54.1 \\
+SBS Sub-center ArcFace & \mstd{72.5}{0.8} & 8 & 40.6 & 4 & 42.4 / 65.5 & 38.8 / 51.5 \\
+SBS Sub-center ArcFace + Triplet & \mstd{81.3}{0.4} & 5 & 42.1 & 3 & 44.1 / 65.7 & 40.1 / 51.8 \\
+SBS SphereFace2 & \mstd{84.4}{0.4} & 2 & 35.4 & 7 & 38.5 / 60.7 & 32.3 / 48.7 \\
+SBS SphereFace2 + Triplet & \mstd{84.6}{0.5} & 1 & 36.7 & 5 & 39.3 / 61.1 & 34.1 / 50.6 \\
+\midrule
+SBS Circle-softmax + Triplet & \mstd{85.8}{0.4} & -- & 40.6 & -- & 41.4 / 62.1 & 39.7 / 53.7 \\
+OSNet Circle-softmax + Triplet & \mstd{85.4}{0.3} & -- & 43.6 & -- & 45.4 / 67.9 & 41.8 / 53.7 \\
+OSNet ArcFace & \mstd{79.8}{0.5} & -- & 42.0 & -- & 43.9 / 68.4 & 40.1 / 53.6 \\
+ConvNeXt-S Circle-softmax + Triplet & \mstd{85.0}{0.2} & -- & 37.4 & -- & 36.4 / 57.3 & 38.4 / 52.5 \\
+ConvNeXt-S ArcFace & \mstd{82.9}{0.3} & -- & 40.0 & -- & 38.6 / 60.1 & 41.4 / 54.5 \\
+\midrule
+\rev{SBS ArcFace, $m=0.25$} & \rev{\mstd{79.7}{0.9}} & -- & \rev{41.6} & -- & \rev{43.7 / 66.5} & \rev{39.5 / 51.6} \\
+\rev{SBS ArcFace, $m=0.5$} & \rev{\mstd{82.9}{1.0}} & -- & \rev{43.7} & -- & \rev{46.2 / 68.0} & \rev{41.1 / 53.6} \\
+\rev{OSNet ArcFace, $m=0.25$} & \rev{\mstd{76.8}{0.3}} & -- & \rev{38.3} & -- & \rev{40.6 / 66.0} & \rev{36.1 / 49.2} \\
+\rev{OSNet ArcFace, $m=0.5$} & \rev{\mstd{80.8}{0.4}} & -- & \rev{43.0} & -- & \rev{44.8 / 68.7} & \rev{41.1 / 54.5} \\
+\rev{ConvNeXt-S ArcFace, $m=0.25$} & \rev{\mstd{80.5}{0.2}} & -- & \rev{37.4} & -- & \rev{36.7 / 59.1} & \rev{38.1 / 51.4} \\
+\rev{ConvNeXt-S ArcFace, $m=0.5$} & \rev{\mstd{82.6}{0.3}} & -- & \rev{37.4} & -- & \rev{36.3 / 57.4} & \rev{38.5 / 53.0} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{\rev{Statistical Significance}}
+\label{sec:significance}
+
+\rev{
+To check that the reported differences are not due to chance, we compute 95\% confidence intervals with a paired bootstrap ($10^4$ replicates) over the test queries, resampling all queries of one identity together; a second interval also resamples the training seeds (Fig.~\ref{fig:significance}). A difference is reliable when its interval does not cross zero. This holds for every ArcFace-versus-default comparison: ArcFace helps the Strong Baseline and ConvNeXt-S and hurts OSNet, even when seeds are resampled. The triplet effects are reliable for every head except SphereFace2, whose interval crosses zero once seed variation is included.
+}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{significance_forest.pdf}
+\caption{\rev{Paired-bootstrap differences in four-benchmark average mAP. Dots are differences of seed means; thick bars are 95\% intervals over test queries, thin lines also resample seeds. Positive values favor the first-named option (ArcFace, or adding triplet loss).}}
+\label{fig:significance}
+\end{figure}
 
 
 \subsection{Computational Cost}
@@ -414,7 +412,7 @@ What the experiment shows is that the best objective and the best architecture a
 
 Table~\ref{tab:cost} summarizes model size and inference cost. The identity classifier is discarded at retrieval, so objective choice adds no inference cost within a backbone.
 
-\begin{table}[t]
+\begin{table}[!htb]
 \caption{Model size and inference cost at $384\times128$. Measurements use a Lenovo Legion~5 (RTX 5070 Laptop GPU; Core Ultra~9 275HX CPU). Deployed parameters exclude the training classifier; GMACs are per image. Latency uses batch size 1 in FP32, while GPU throughput uses batch size 64 with FP16. Timings are medians of three repeats after warm-up.}
 \label{tab:cost}
 \centering
@@ -440,23 +438,25 @@ OSNet has the fewest deployed parameters and GMACs and the highest throughput, b
 \section{Discussion}
 \label{sec:discussion}
 
-The results show that objective and architecture interact: ArcFace without triplet gives the strongest retrieval on the Strong Baseline and improves ConvNeXt-S, but lowers OSNet's average mAP. Thus, the best objective depends on the backbone; the Strong Baseline with ArcFace gives the highest accuracy, while default-loss OSNet remains a compact alternative. Triplet supervision also has head-dependent effects, helping Sub-center ArcFace and SphereFace2 but hurting linear softmax and ArcFace. SphereFace2's open-set motivation does not by itself predict retrieval performance here, where training uses closed-set identities and evaluation discards the classifier; likewise, Sub-center ArcFace does not improve average retrieval.
+The results show that objective and architecture interact: ArcFace without triplet gives the strongest retrieval on the Strong Baseline and improves ConvNeXt-S, but lowers OSNet's average mAP. Thus, the best objective depends on the backbone; the Strong Baseline with ArcFace gives the highest accuracy, while default-loss OSNet remains a compact alternative. Triplet supervision also has head-dependent effects, helping Sub-center ArcFace and SphereFace2 but hurting linear softmax and ArcFace. SphereFace2's open-set motivation does not by itself predict retrieval performance here, where training uses closed-set identities and evaluation discards the classifier; likewise, Sub-center ArcFace does not improve average retrieval. \rev{Practically, identity-held-out validation does not rank heads by how they generalize, so choosing an objective for an unseen deployment needs held-out \emph{domains} or a small labelled target sample.}
 
 %==============================================================================
 \section{Limitations}
 \label{sec:limitations}
 
-The objective sweep covers only the Strong Baseline, uses a fixed 50-epoch schedule, and applies reference hyperparameters without architecture-specific tuning. The cross-backbone experiment compares only the default and selected ArcFace objectives, so it does not establish the best head for OSNet or ConvNeXt-S; their results may change with tuned margins or schedules. ArcFace is identified by its average on the same held-out benchmarks reported here, which may make the objective ranking optimistic, although checkpoints are selected using pooled identity-holdout validation. More broadly, we view this study as a useful starting point toward full cross-domain generalization, not a complete solution: it covers nine source datasets, four target benchmarks, and three CNN backbones, with the objective sweep limited to the Strong Baseline. Further exploration across additional domains and architectures is needed.
-
+The objective sweep is run on the Strong Baseline with a fixed 50-epoch schedule and reference hyperparameters, which keeps the comparison between heads controlled. The cross-backbone study focuses on the default and ArcFace objectives, with the ArcFace margin tuned per backbone; extending the full head sweep to OSNet and ConvNeXt-S is a natural next step. \rev{Since source validation and unseen-target rankings can differ (Section~\ref{sec:val-vs-target}), domain-level validation protocols would further strengthen objective selection.}
 %==============================================================================
 \section{Conclusion}
 \label{sec:conclusion}
 
-On the FastReID Strong Baseline, ArcFace without triplet gives the best average retrieval across the four held-out benchmarks, while triplet supervision has head-dependent effects. The selected ArcFace objective improves ConvNeXt-S but reduces OSNet mAP, showing that loss choice should be validated on the target backbone. The Strong Baseline with ArcFace gives the highest accuracy at no extra inference cost; default-loss OSNet remains a compact alternative. Future work should complete cross-source duplicate checks, tune margins per architecture, and evaluate additional backbones.
+On the FastReID Strong Baseline, ArcFace without triplet gives the best average retrieval across the four held-out benchmarks, while triplet supervision has head-dependent effects. The selected ArcFace objective improves ConvNeXt-S but reduces OSNet mAP, showing that loss choice should be validated on the target backbone. The Strong Baseline with ArcFace gives the highest accuracy at no extra inference cost; default-loss OSNet remains a compact alternative. \rev{Source validation did not predict the unseen-domain ranking.} Future work should \rev{develop domain-level validation protocols} and evaluate additional backbones.
 
 \begin{credits}
 \subsubsection{\discintname}
 The authors have no competing interests to declare that are relevant to the content of this article.
+
+\subsubsection{\rev{Ethics and Data Licensing.}}
+\rev{All thirteen datasets are public academic benchmarks, used under their original terms for non-commercial research. No new images were collected, and no images are released. DukeMTMC-reID and Occluded-Duke derive from DukeMTMC, which its creators withdrew in 2019. We use them only as held-out test sets, for comparability with prior work, and do not redistribute them. MSMT17 was obtained through its access agreement, and all dataset copies used in this work are kept private. We release our code and trained checkpoints for research use only, and no dataset images; Re-ID is a surveillance technology with privacy and misuse risks.}
 \end{credits}
 
 \bibliographystyle{splncs04}
