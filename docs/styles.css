@@ -192,6 +192,14 @@ svg .dim { opacity: 0.25; transition: opacity 160ms ease-out; }
 
 /* ---------- footer ---------- */
 footer { border-top: 1px solid var(--line); background: var(--tint); }
+footer .wrap { position: relative; }
+.owl { position: absolute; right: 0; bottom: 100%; width: 78px; margin-bottom: -2px; pointer-events: none; }
+.owl svg { display: block; width: 100%; height: auto; overflow: visible; }
+.owl .pupil { transition: transform 0.18s ease-out; }
+.owl .lids circle { transform-box: fill-box; transform-origin: center; transform: scaleY(0); animation: owl-blink 5.5s infinite; }
+@keyframes owl-blink { 0%, 93%, 100% { transform: scaleY(0); } 95.5% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) { .owl .lids circle { animation: none; } .owl .pupil { transition: none; } }
+@media (max-width: 720px) { .owl { width: 62px; } }
 footer .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.5rem; padding: 2.2rem 0 2.6rem; font-size: 0.9rem; color: var(--muted); }
 footer p { margin: 0 0 0.5rem; max-width: 46rem; }
 footer .links { display: flex; flex-direction: column; gap: 0.35rem; text-align: right; }

@@ -361,3 +361,24 @@
     });
   });
 })();
+
+/* Owl mascot: pupils follow the pointer. */
+(function () {
+  'use strict';
+  var owl = document.getElementById('owl');
+  if (!owl) return;
+  var pupils = owl.querySelectorAll('.pupil'), svg = owl.querySelector('svg'), px = null, py = null, queued = false;
+  function look() {
+    queued = false;
+    var r = svg.getBoundingClientRect(), k = r.width / 120;
+    pupils.forEach(function (p) {
+      var ex = r.left + (+p.dataset.cx) * k, ey = r.top + (+p.dataset.cy) * k;
+      var dx = px - ex, dy = py - ey, d = Math.hypot(dx, dy) || 1, m = Math.min(5.5, d / 40);
+      p.style.transform = 'translate(' + (dx / d * m).toFixed(2) + 'px,' + (dy / d * m).toFixed(2) + 'px)';
+    });
+  }
+  window.addEventListener('pointermove', function (e) {
+    px = e.clientX; py = e.clientY;
+    if (!queued) { queued = true; requestAnimationFrame(look); }
+  }, { passive: true });
+})();
