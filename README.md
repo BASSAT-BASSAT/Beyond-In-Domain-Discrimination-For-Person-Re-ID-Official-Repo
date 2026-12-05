@@ -142,8 +142,8 @@ Copy [`.env.example`](.env.example). Dataset licenses are in [`THIRD_PARTY_PROVE
 ## Repository map
 
 ```text
-paper_draft.tex     manuscript
-figures/            plots included by the manuscript
+figures/            result plots (CMC, triplet effect, accuracy vs. cost, significance)
+docs/               project page (GitHub Pages)
 reidfm/             data loader, domain-balanced sampler, losses, backbones
 configs/            training configs and the loss / backbone manifests
 notebooks/          Kaggle training and held-out evaluation
